@@ -11,11 +11,12 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from swingscan.api.v1.routes import scan, symbols
+from swingscan.api.v1.routes import backtest, scan, symbols
 
 router = APIRouter()
 router.include_router(scan.router)
 router.include_router(symbols.router)
+router.include_router(backtest.router)
 
 
 class MetaResponse(BaseModel):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from swingscan.backtest import BacktestConfig, BacktestReport, run_backtest
 from swingscan.constants import Timeframe
 from swingscan.domain.ohlcv import OHLCVFrame
 from swingscan.engine.context import ScanContext
@@ -75,6 +76,21 @@ class ScanService:
         if min_score > 0:
             result.signals = [s for s in result.signals if s.composite_score >= min_score]
         return result
+
+    async def backtest_ticker(
+        self,
+        ticker: str,
+        *,
+        provider_id: str | None = None,
+        timeframe: Timeframe = Timeframe.D1,
+        lookback: int = 800,
+        scanner_ids: list[str] | None = None,
+        config: BacktestConfig | None = None,
+    ) -> BacktestReport:
+        """Fetch a ticker and run the backtester over its history."""
+        frame = await self._fetch(ticker, provider_id, timeframe, lookback)
+        scanners = [get_scanner(sid) for sid in scanner_ids] if scanner_ids else None
+        return run_backtest(frame, ticker, config, timeframe=timeframe, scanners=scanners)
 
     async def get_chart(
         self,
