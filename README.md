@@ -5,9 +5,28 @@ technical chart patterns, trend changes, support/resistance, breakouts, and
 reversals, then generates an AI explanation of why each candidate qualifies as
 a high-probability swing trade.
 
-This repository is currently at **planning stage**. Per the project brief, no
-implementation code is written until the seven planning artifacts below are
-reviewed and approved.
+The seven planning artifacts are complete, and **Phase 0 (Foundation)** of the
+roadmap is implemented and verified: a runnable FastAPI backend, a Next.js
+frontend shell, the Docker/CI/tooling scaffold, and passing test suites on both
+sides.
+
+## Quick Start
+
+```bash
+# Full stack via Docker (Postgres + Redis + API + frontend)
+make up                     # http://localhost:3000  (API at :8000)
+
+# Or run each side locally
+make install                # backend (uv) + frontend (npm)
+make serve-backend          # http://localhost:8000  — /docs for Swagger
+make serve-frontend         # http://localhost:3000
+
+# Quality gates (what CI runs)
+make check                  # lint + typecheck + tests, both sides
+```
+
+See [`backend/README.md`](backend/README.md) and
+[`frontend/README.md`](frontend/README.md) for per-service details.
 
 ## Planning Artifacts
 
@@ -39,11 +58,16 @@ reviewed and approved.
 4. **Explainable AI** — rule-based composite score is preserved; ML ranking augments, never overwrites.
 5. **Zero silent failures** — every run records per-symbol per-scanner status and diagnostics.
 
-## Next Steps
+## Status
 
-1. Review the seven planning documents.
-2. Approve or annotate changes.
-3. Implementation begins with **Phase 0** (repo + tooling + CI) per the roadmap, one module at a time, with tests.
+- ✅ Planning artifacts (docs 01–07)
+- ✅ **Phase 0 — Foundation**: monorepo, backend app factory + config + logging +
+  errors + health/metrics + CLI, frontend shell + theme + typed client, Docker
+  Compose, CI, Makefile, pre-commit. Backend: 48 tests, ruff + mypy strict clean.
+  Frontend: typecheck + lint + 6 unit tests + production build clean.
+- ⏭️ **Phase 1 — Data Ingestion**: provider adapters (Yahoo first), normalization,
+  OHLCV hypertables, and the daily ingest job. See
+  [`docs/07-development-roadmap.md`](docs/07-development-roadmap.md).
 
 ## Branch
 
