@@ -53,6 +53,8 @@ async def run_scan(body: ScanRequest) -> ScanResponse:
         lookback=body.lookback,
         scanner_ids=body.scanner_ids,
         min_score=body.min_score,
+        multi_timeframe=body.multi_timeframe,
+        ml_rank=body.ml_rank,
     )
     return ScanResponse(
         symbol=result.symbol,

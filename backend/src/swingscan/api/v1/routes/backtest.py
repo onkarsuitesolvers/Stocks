@@ -97,9 +97,7 @@ async def run(body: BacktestRequest) -> BacktestResponse:
         ],
         equity_curve=[
             {"ts": ts.isoformat(), "equity": round(float(v), 2)}
-            for ts, v in zip(
-                report.equity_curve.index, report.equity_curve.to_numpy(), strict=True
-            )
+            for ts, v in zip(report.equity_curve.index, report.equity_curve.to_numpy(), strict=True)
         ],
     )
 

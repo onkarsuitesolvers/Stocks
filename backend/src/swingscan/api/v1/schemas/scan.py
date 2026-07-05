@@ -46,6 +46,7 @@ class SignalOut(BaseModel):
     timeframe: str
     detected_at: str
     confidence: float
+    ml_confidence: float | None
     composite_score: int
     patterns: list[PatternOut]
     levels: LevelsOut
@@ -64,6 +65,8 @@ class ScanRequest(BaseModel):
     lookback: int = Field(default=400, ge=60, le=5000)
     scanner_ids: list[str] | None = None
     min_score: int = Field(default=0, ge=0, le=100)
+    multi_timeframe: bool = False
+    ml_rank: bool = False
 
 
 class ScanResponse(BaseModel):
@@ -133,6 +136,7 @@ def signal_to_out(signal: Signal) -> SignalOut:
         timeframe=signal.timeframe.value,
         detected_at=signal.detected_at.isoformat(),
         confidence=signal.confidence,
+        ml_confidence=signal.ml_confidence,
         composite_score=signal.composite_score,
         patterns=[
             PatternOut(pattern_id=p.pattern_id, strength=p.strength) for p in signal.patterns

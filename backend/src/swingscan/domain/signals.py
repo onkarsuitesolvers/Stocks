@@ -98,6 +98,7 @@ class Signal:
     levels: Levels
     patterns: list[PatternMatch] = field(default_factory=list)
     score: SignalScore | None = None
+    ml_confidence: float | None = None  # ML rank score; set by the ML ranker
     narrative_short: str = ""
     narrative_long: str = ""
     expected_holding_days: int | None = None

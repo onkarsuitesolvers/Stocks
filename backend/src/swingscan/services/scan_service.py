@@ -68,11 +68,20 @@ class ScanService:
         lookback: int = 400,
         scanner_ids: list[str] | None = None,
         min_score: int = 0,
+        multi_timeframe: bool = False,
+        ml_rank: bool = False,
     ) -> ScanResult:
         """Fetch a ticker and run the scanner engine, filtering by min score."""
         frame = await self._fetch(ticker, provider_id, timeframe, lookback)
         scanners = [get_scanner(sid) for sid in scanner_ids] if scanner_ids else None
-        result = run_symbol(ticker, frame, timeframe, scanners=scanners)
+        result = run_symbol(
+            ticker,
+            frame,
+            timeframe,
+            scanners=scanners,
+            multi_timeframe=multi_timeframe,
+            ml_rank=ml_rank,
+        )
         if min_score > 0:
             result.signals = [s for s in result.signals if s.composite_score >= min_score]
         return result

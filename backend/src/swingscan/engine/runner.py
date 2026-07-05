@@ -39,8 +39,15 @@ def run_symbol(
     scanners: list[BaseScanner] | None = None,
     min_bars: int = 60,
     apply_confluence_grouping: bool = True,
+    multi_timeframe: bool = False,
+    ml_rank: bool = False,
 ) -> ScanResult:
-    """Run scanners over one symbol's data and return scored, narrated signals."""
+    """Run scanners over one symbol's data and return scored, narrated signals.
+
+    Optional post-processing: ``multi_timeframe`` adjusts each signal's score by
+    higher-timeframe confluence; ``ml_rank`` attaches an ML confidence and
+    reorders by it. Both leave the rule-based dimension scores intact.
+    """
     result = ScanResult(symbol=symbol, timeframe=timeframe)
     if len(frame) < min_bars:
         return result
@@ -64,7 +71,21 @@ def run_symbol(
         sig.score = score_signal(ctx, sig)
         sig.narrative_short, sig.narrative_long = compose_narrative(ctx, sig)
 
-    result.signals = apply_confluence(raw) if apply_confluence_grouping else _sorted(raw)
+    signals = apply_confluence(raw) if apply_confluence_grouping else _sorted(raw)
+
+    if multi_timeframe:
+        from swingscan.engine.mtf import apply_mtf
+
+        signals = [apply_mtf(s, frame) for s in signals]
+
+    if ml_rank:
+        from swingscan.ml import MLRanker
+
+        signals = MLRanker().rank(signals)
+    else:
+        signals = _sorted(signals)
+
+    result.signals = signals
     return result
 
 
