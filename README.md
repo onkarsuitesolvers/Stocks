@@ -61,13 +61,43 @@ See [`backend/README.md`](backend/README.md) and
 ## Status
 
 - ✅ Planning artifacts (docs 01–07)
-- ✅ **Phase 0 — Foundation**: monorepo, backend app factory + config + logging +
-  errors + health/metrics + CLI, frontend shell + theme + typed client, Docker
-  Compose, CI, Makefile, pre-commit. Backend: 48 tests, ruff + mypy strict clean.
-  Frontend: typecheck + lint + 6 unit tests + production build clean.
-- ⏭️ **Phase 1 — Data Ingestion**: provider adapters (Yahoo first), normalization,
-  OHLCV hypertables, and the daily ingest job. See
-  [`docs/07-development-roadmap.md`](docs/07-development-roadmap.md).
+- ✅ **Phase 0 — Foundation**: monorepo, FastAPI app factory, config, structured
+  logging, error taxonomy, health/metrics, CLI, frontend shell + theme, Docker
+  Compose, CI, Makefile, pre-commit.
+- ✅ **Phase 1 — Ingestion**: `OHLCVFrame`, provider registry + Synthetic/CSV/Yahoo
+  adapters, split/dividend adjustment, data-quality checks.
+- ✅ **Phase 2 — Indicators + TA**: full indicator suite + `IndicatorBundle`;
+  swings, zigzag, level clustering, trendlines, Fibonacci.
+- ✅ **Phase 3 — Scanner engine**: 19-scanner fleet, composite scoring, confluence,
+  Tier-1 AI narrative, runner.
+- ✅ **Risk**: sizing, ATR/structure/chandelier/trailing stops, R:R.
+- ✅ **Phase 4 — API/CLI**: `/scan`, `/symbols`, `swingscan scan`.
+- ✅ **Phase 7 — Backtesting**: event-driven engine + cost model + metric suite +
+  `/backtests`.
+- ✅ **Phase 8 — ML**: numpy logistic ranker + feature/labeler; attaches
+  `ml_confidence`.
+- ✅ **Phase 9 — Alerts**: filter DSL, throttle, dispatcher + channels.
+- ✅ **Phase 10 — Multi-timeframe**: higher-timeframe confluence.
+- ✅ **Persistence**: async SQLAlchemy models + repository.
+- ✅ **Frontend**: Scanner + Backtests pages wired to the live API.
+
+Backend: **151 tests**, ruff + mypy `--strict` clean. Frontend: typecheck + lint
++ unit tests + production build clean. The scanner, backtester, ML ranker, and
+alerts all run offline via the deterministic synthetic provider.
+
+Remaining roadmap items (auth/users/watchlists/portfolio UI, intraday scheduling,
+full TradingView charts, Celery/APScheduler wiring, Alembic migrations,
+notifications to email/SMS/Telegram) are scoped in
+[`docs/07-development-roadmap.md`](docs/07-development-roadmap.md).
+
+### Try it
+
+```bash
+cd backend && uv venv && uv pip install -e ".[dev]"
+uv run swingscan scan RELIANCE --provider synthetic     # scan a symbol
+uv run pytest                                            # 151 tests
+uv run swingscan serve                                   # API at :8000
+```
 
 ## Branch
 
