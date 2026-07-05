@@ -44,6 +44,42 @@ def config(
 
 
 @app.command()
+def scan(
+    ticker: Annotated[str, typer.Argument(help="Ticker symbol to scan.")],
+    provider: Annotated[str, typer.Option(help="Data provider id.")] = "synthetic",
+    timeframe: Annotated[str, typer.Option(help="Timeframe (1d, 1w, ...).")] = "1d",
+    lookback: Annotated[int, typer.Option(help="Bars of history to fetch.")] = 400,
+    min_score: Annotated[int, typer.Option(help="Minimum composite score.")] = 0,
+) -> None:
+    """Run the scanner engine on a ticker and print the signals."""
+    import asyncio
+
+    from swingscan.constants import Timeframe
+    from swingscan.providers.bootstrap import bootstrap_providers
+    from swingscan.services import ScanService
+
+    bootstrap_providers(get_settings())
+    service = ScanService()
+    result = asyncio.run(
+        service.scan_ticker(
+            ticker.upper(),
+            provider_id=provider,
+            timeframe=Timeframe(timeframe),
+            lookback=lookback,
+            min_score=min_score,
+        )
+    )
+    typer.echo(f"{result.symbol} [{result.timeframe.value}] — {len(result.signals)} signal(s)")
+    for sig in result.signals:
+        typer.echo(
+            f"  {sig.composite_score:3d}  {sig.scanner_id:<20} {sig.bias.value:<5} "
+            f"entry {sig.levels.entry.price:.2f}  stop {sig.levels.stop.price:.2f}  "
+            f"RR {sig.levels.rr_to(1):.1f}"
+        )
+        typer.echo(f"       {sig.narrative_short}")
+
+
+@app.command()
 def serve(
     host: Annotated[str, typer.Option(help="Bind host.")] = "0.0.0.0",
     port: Annotated[int, typer.Option(help="Bind port.")] = 8000,

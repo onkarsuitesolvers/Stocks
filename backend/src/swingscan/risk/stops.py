@@ -14,9 +14,7 @@ def atr_stop(entry: float, atr: float, *, bias: Bias, multiple: float = 2.0) -> 
     return entry + multiple * atr
 
 
-def structure_stop(
-    swing_price: float, atr: float, *, bias: Bias, buffer_atr: float = 0.5
-) -> float:
+def structure_stop(swing_price: float, atr: float, *, bias: Bias, buffer_atr: float = 0.5) -> float:
     """A stop just beyond a structural swing point with an ATR buffer."""
     if bias is Bias.LONG:
         return swing_price - buffer_atr * atr

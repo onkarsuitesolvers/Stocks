@@ -36,10 +36,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     and register readiness checks here, and close them on shutdown.
     """
     settings: Settings = app.state.settings
+    # Register providers and discover scanners at startup.
+    from swingscan.providers.bootstrap import bootstrap_providers
+    from swingscan.scanners.registry import load_all_scanners
+
+    bootstrap_providers(settings)
+    scanner_count = len(load_all_scanners())
     _logger.info(
         "app.startup",
         environment=settings.environment.value,
         version=__version__,
+        scanners=scanner_count,
     )
     try:
         yield

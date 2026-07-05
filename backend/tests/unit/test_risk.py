@@ -48,9 +48,7 @@ def test_size_position_risks_the_budget() -> None:
 def test_size_position_concentration_cap() -> None:
     # Tiny stop distance would imply a huge position; cap at max_position_pct.
     sig = _signal(100.0, 99.9, [110])
-    plan = size_position(
-        sig, account_equity=100_000, risk_per_trade_pct=5.0, max_position_pct=25.0
-    )
+    plan = size_position(sig, account_equity=100_000, risk_per_trade_pct=5.0, max_position_pct=25.0)
     assert plan.position_value <= 25_000 + 1e-6
 
 
