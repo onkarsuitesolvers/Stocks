@@ -6,6 +6,25 @@ to semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+### Added — Phases 1–10 (core engine)
+- **Phase 1 — Ingestion**: `OHLCVFrame` domain type, provider base + registry,
+  Synthetic/CSV/Yahoo adapters, split/dividend adjustment, data-quality checks.
+- **Phase 2 — Indicators + TA**: SMA/EMA/WMA/Wilder, RSI, MACD, ATR, DMI/ADX,
+  Bollinger, Stochastic, Supertrend, VWAP, OBV, CMF, MFI, ROC + IndicatorBundle;
+  swings, zigzag, level clustering, trendline fitting, Fibonacci.
+- **Phase 3 — Scanners + engine**: Signal domain, ScanContext, 19-scanner fleet
+  across all categories, composite scoring, confluence, Tier-1 recommender, runner.
+- **Risk**: position sizing, ATR/structure/chandelier/trailing stops, R:R.
+- **Phase 4 — API/CLI**: /scan, /symbols, provider bootstrap, `swingscan scan`.
+- **Phase 7 — Backtesting**: event-driven engine, cost model, full metric suite,
+  /backtests API.
+- **Phase 8 — ML**: numpy logistic ranker, feature extraction, forward-return
+  labeler, MLRanker (attaches ml_confidence).
+- **Phase 9 — Alerts**: filter DSL, throttle, dispatcher + channels.
+- **Phase 10 — Multi-timeframe**: higher-timeframe confluence adjustment.
+- **Persistence**: async SQLAlchemy models + repository (SQLite/Postgres).
+- **Frontend**: Scanner and Backtests pages wired to the live API.
+
 ### Added — Phase 0: Foundation
 - Monorepo scaffold: `backend/` (FastAPI), `frontend/` (Next.js), `infra/`, `docs/`.
 - Backend package `swingscan`:

@@ -62,8 +62,109 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface Level {
+  kind: string;
+  price: number;
+  seq: number;
+  rr: number | null;
+  rationale: string;
+}
+
+export interface SignalScores {
+  trend: number;
+  momentum: number;
+  pattern: number;
+  volume: number;
+  breakout: number;
+  risk: number;
+  reward: number;
+  overall: number;
+}
+
+export interface Signal {
+  symbol: string;
+  scanner_id: string;
+  category: string;
+  bias: string;
+  timeframe: string;
+  detected_at: string;
+  confidence: number;
+  ml_confidence: number | null;
+  composite_score: number;
+  patterns: { pattern_id: string; strength: number }[];
+  levels: { entry: Level; stop: Level; targets: Level[] };
+  scores: SignalScores | null;
+  narrative_short: string;
+  narrative_long: string;
+  expected_holding_days: number | null;
+  extra: Record<string, unknown>;
+}
+
+export interface ScanResponse {
+  symbol: string;
+  timeframe: string;
+  signal_count: number;
+  signals: Signal[];
+  errors: Record<string, string>;
+}
+
+export interface Scanner {
+  id: string;
+  category: string;
+  version: string;
+  lookback_bars: number;
+}
+
+export interface BacktestMetrics {
+  trades: number;
+  win_rate: number;
+  avg_r: number;
+  profit_factor: number;
+  total_return_pct: number;
+  max_drawdown_pct: number;
+  sharpe: number;
+  sortino: number;
+  cagr: number;
+}
+
+export interface BacktestResponse {
+  symbol: string;
+  metrics: BacktestMetrics;
+  trades: {
+    scanner_id: string;
+    bias: string;
+    entry_ts: string;
+    exit_ts: string;
+    r_realized: number;
+    pnl: number;
+    exit_reason: string;
+  }[];
+  equity_curve: { ts: string; equity: number }[];
+}
+
 export const api = {
   version: () => request<VersionInfo>("/version"),
   meta: () => request<ApiMeta>("/api/v1/meta"),
   healthz: () => request<{ status: string }>("/healthz"),
+  scanners: () => request<Scanner[]>("/api/v1/scan/scanners"),
+  scan: (body: {
+    ticker: string;
+    provider?: string;
+    timeframe?: string;
+    lookback?: number;
+    min_score?: number;
+    ml_rank?: boolean;
+    multi_timeframe?: boolean;
+  }) =>
+    request<ScanResponse>("/api/v1/scan/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  backtest: (body: { ticker: string; provider?: string; lookback?: number }) =>
+    request<BacktestResponse>("/api/v1/backtests/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
 };
