@@ -1,0 +1,19 @@
+# Caddy edge for SwingScan production.
+# Automatic HTTPS via Let's Encrypt for $DOMAIN. Requires DNS A/AAAA records
+# pointing at this host and ports 80/443 reachable from the internet.
+
+{$DOMAIN} {
+	encode gzip zstd
+
+	# REST API, websockets, and backend system routes go straight to the API.
+	# /metrics is intentionally NOT routed here — keep it internal-only.
+	@backend path /api/* /ws /ws/* /version /healthz /readyz /openapi.json
+	handle @backend {
+		reverse_proxy api:8000
+	}
+
+	# Everything else is the Next.js frontend.
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
