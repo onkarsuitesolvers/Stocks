@@ -5,9 +5,28 @@ technical chart patterns, trend changes, support/resistance, breakouts, and
 reversals, then generates an AI explanation of why each candidate qualifies as
 a high-probability swing trade.
 
-This repository is currently at **planning stage**. Per the project brief, no
-implementation code is written until the seven planning artifacts below are
-reviewed and approved.
+The seven planning artifacts are complete, and **Phase 0 (Foundation)** of the
+roadmap is implemented and verified: a runnable FastAPI backend, a Next.js
+frontend shell, the Docker/CI/tooling scaffold, and passing test suites on both
+sides.
+
+## Quick Start
+
+```bash
+# Full stack via Docker (Postgres + Redis + API + frontend)
+make up                     # http://localhost:3000  (API at :8000)
+
+# Or run each side locally
+make install                # backend (uv) + frontend (npm)
+make serve-backend          # http://localhost:8000  — /docs for Swagger
+make serve-frontend         # http://localhost:3000
+
+# Quality gates (what CI runs)
+make check                  # lint + typecheck + tests, both sides
+```
+
+See [`backend/README.md`](backend/README.md) and
+[`frontend/README.md`](frontend/README.md) for per-service details.
 
 ## Planning Artifacts
 
@@ -39,11 +58,46 @@ reviewed and approved.
 4. **Explainable AI** — rule-based composite score is preserved; ML ranking augments, never overwrites.
 5. **Zero silent failures** — every run records per-symbol per-scanner status and diagnostics.
 
-## Next Steps
+## Status
 
-1. Review the seven planning documents.
-2. Approve or annotate changes.
-3. Implementation begins with **Phase 0** (repo + tooling + CI) per the roadmap, one module at a time, with tests.
+- ✅ Planning artifacts (docs 01–07)
+- ✅ **Phase 0 — Foundation**: monorepo, FastAPI app factory, config, structured
+  logging, error taxonomy, health/metrics, CLI, frontend shell + theme, Docker
+  Compose, CI, Makefile, pre-commit.
+- ✅ **Phase 1 — Ingestion**: `OHLCVFrame`, provider registry + Synthetic/CSV/Yahoo
+  adapters, split/dividend adjustment, data-quality checks.
+- ✅ **Phase 2 — Indicators + TA**: full indicator suite + `IndicatorBundle`;
+  swings, zigzag, level clustering, trendlines, Fibonacci.
+- ✅ **Phase 3 — Scanner engine**: 19-scanner fleet, composite scoring, confluence,
+  Tier-1 AI narrative, runner.
+- ✅ **Risk**: sizing, ATR/structure/chandelier/trailing stops, R:R.
+- ✅ **Phase 4 — API/CLI**: `/scan`, `/symbols`, `swingscan scan`.
+- ✅ **Phase 7 — Backtesting**: event-driven engine + cost model + metric suite +
+  `/backtests`.
+- ✅ **Phase 8 — ML**: numpy logistic ranker + feature/labeler; attaches
+  `ml_confidence`.
+- ✅ **Phase 9 — Alerts**: filter DSL, throttle, dispatcher + channels.
+- ✅ **Phase 10 — Multi-timeframe**: higher-timeframe confluence.
+- ✅ **Persistence**: async SQLAlchemy models + repository.
+- ✅ **Frontend**: Scanner + Backtests pages wired to the live API.
+
+Backend: **151 tests**, ruff + mypy `--strict` clean. Frontend: typecheck + lint
++ unit tests + production build clean. The scanner, backtester, ML ranker, and
+alerts all run offline via the deterministic synthetic provider.
+
+Remaining roadmap items (auth/users/watchlists/portfolio UI, intraday scheduling,
+full TradingView charts, Celery/APScheduler wiring, Alembic migrations,
+notifications to email/SMS/Telegram) are scoped in
+[`docs/07-development-roadmap.md`](docs/07-development-roadmap.md).
+
+### Try it
+
+```bash
+cd backend && uv venv && uv pip install -e ".[dev]"
+uv run swingscan scan RELIANCE --provider synthetic     # scan a symbol
+uv run pytest                                            # 151 tests
+uv run swingscan serve                                   # API at :8000
+```
 
 ## Branch
 
