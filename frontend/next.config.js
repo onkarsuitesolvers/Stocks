@@ -12,6 +12,13 @@ const nextConfig = {
         source: "/api/:path*",
         destination: `${apiBase}/api/:path*`,
       },
+      // The backend also serves system endpoints at the root (not under /api):
+      // /version, /healthz, /readyz, /metrics. The dashboard's BackendStatus
+      // calls /version, so proxy these through too or it 404s at the frontend.
+      { source: "/version", destination: `${apiBase}/version` },
+      { source: "/healthz", destination: `${apiBase}/healthz` },
+      { source: "/readyz", destination: `${apiBase}/readyz` },
+      { source: "/metrics", destination: `${apiBase}/metrics` },
     ];
   },
 };
