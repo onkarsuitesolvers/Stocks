@@ -1,0 +1,18 @@
+<component name="ProjectRunConfigurationManager">
+  <!-- One-time backend bootstrap: creates the venv and installs deps. -->
+  <configuration default="false" name="Backend setup (uv venv)" type="ShConfigurationType">
+    <option name="SCRIPT_TEXT" value="uv venv &amp;&amp; uv pip install -e &quot;.[dev]&quot;" />
+    <option name="INDEPENDENT_SCRIPT_PATH" value="true" />
+    <option name="SCRIPT_PATH" value="" />
+    <option name="SCRIPT_OPTIONS" value="" />
+    <option name="INDEPENDENT_SCRIPT_WORKING_DIRECTORY" value="true" />
+    <option name="SCRIPT_WORKING_DIRECTORY" value="$PROJECT_DIR$/backend" />
+    <option name="INDEPENDENT_INTERPRETER_PATH" value="true" />
+    <option name="INTERPRETER_PATH" value="/bin/bash" />
+    <option name="INTERPRETER_OPTIONS" value="" />
+    <option name="EXECUTE_IN_TERMINAL" value="true" />
+    <option name="EXECUTE_SCRIPT_FILE" value="false" />
+    <envs />
+    <method v="2" />
+  </configuration>
+</component>
