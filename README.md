@@ -28,6 +28,9 @@ make check                  # lint + typecheck + tests, both sides
 See [`backend/README.md`](backend/README.md) and
 [`frontend/README.md`](frontend/README.md) for per-service details.
 
+Using a JetBrains IDE? Shared run configurations ship under
+[`.run/`](.run) — see [`docs/running-in-webstorm.md`](docs/running-in-webstorm.md).
+
 ## Planning Artifacts
 
 | # | Document | Purpose |
