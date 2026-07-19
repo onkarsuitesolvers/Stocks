@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { api, type BacktestResponse } from "@/lib/api";
+import { EquitySparkline } from "@/components/scanner/EquitySparkline";
+import { SymbolCombobox } from "@/components/symbols/SymbolCombobox";
 
 type State =
   | { kind: "idle" }
@@ -10,15 +12,18 @@ type State =
   | { kind: "error"; message: string };
 
 export default function BacktestsPage() {
-  const [ticker, setTicker] = useState("RELIANCE");
+  const [ticker, setTicker] = useState("RELIANCE.NS");
   const [lookback, setLookback] = useState(800);
   const [state, setState] = useState<State>({ kind: "idle" });
 
-  async function run(e: React.FormEvent) {
-    e.preventDefault();
+  async function run(ticker_: string, lookback_: number) {
     setState({ kind: "loading" });
     try {
-      const data = await api.backtest({ ticker, provider: "synthetic", lookback });
+      const data = await api.backtest({
+        ticker: ticker_,
+        provider: "synthetic",
+        lookback: lookback_,
+      });
       setState({ kind: "done", data });
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : "Backtest failed" });
@@ -30,20 +35,31 @@ export default function BacktestsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Backtests</h1>
         <p className="mt-1 text-sm text-muted">
-          Backtest the full scanner fleet over a symbol&apos;s history with a realistic cost model.
+          Backtest the full scanner fleet over a stock&apos;s history with a realistic cost model.
+          Looking to backtest one specific pattern instead? Do that from the{" "}
+          <a href="/scanner" className="text-accent underline">
+            Scanner
+          </a>
+          .
         </p>
       </div>
 
       <form
-        onSubmit={run}
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(ticker, lookback);
+        }}
         className="flex flex-wrap items-end gap-3 rounded-card border border-border bg-surface p-4"
       >
         <label className="flex flex-col gap-1 text-xs text-muted">
-          Ticker
-          <input
-            value={ticker}
-            onChange={(e) => setTicker(e.target.value.toUpperCase())}
-            className="w-40 rounded-md border border-border bg-bg px-3 py-1.5 text-sm text-fg outline-none focus:border-accent"
+          Stock
+          <SymbolCombobox
+            className="w-64"
+            placeholder={ticker}
+            onSelect={(item) => {
+              setTicker(item.symbol);
+              run(item.symbol, lookback);
+            }}
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">
@@ -61,7 +77,7 @@ export default function BacktestsPage() {
           type="submit"
           className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
         >
-          Run backtest
+          Run backtest for {ticker}
         </button>
       </form>
 
@@ -102,36 +118,6 @@ function Report({ data }: { data: BacktestResponse }) {
       <p className="text-xs text-muted">
         {data.trades.length} trades over the tested window · {data.symbol}
       </p>
-    </div>
-  );
-}
-
-function EquitySparkline({ points }: { points: number[] }) {
-  if (points.length < 2) return null;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const span = max - min || 1;
-  const w = 600;
-  const h = 120;
-  const path = points
-    .map((p, i) => {
-      const x = (i / (points.length - 1)) * w;
-      const y = h - ((p - min) / span) * h;
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-  const up = points[points.length - 1]! >= points[0]!;
-  return (
-    <div className="rounded-card border border-border bg-surface p-3">
-      <div className="mb-2 text-xs text-muted">Equity curve</div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="h-32 w-full" preserveAspectRatio="none">
-        <path
-          d={path}
-          fill="none"
-          stroke={up ? "rgb(var(--bull))" : "rgb(var(--bear))"}
-          strokeWidth={2}
-        />
-      </svg>
     </div>
   );
 }

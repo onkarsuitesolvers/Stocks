@@ -7,13 +7,28 @@ chart data (candles + indicator overlays + levels) for the symbol page.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 
 from swingscan.backtest import BacktestConfig, BacktestReport, run_backtest
+from swingscan.backtest.pattern_backtest import PatternBacktestReport, backtest_chart_pattern
 from swingscan.constants import Timeframe
 from swingscan.domain.ohlcv import OHLCVFrame
 from swingscan.engine.context import ScanContext
+from swingscan.engine.pattern_catalog import get_pattern
+from swingscan.engine.pattern_scan import (
+    PatternMatch,
+    match_candlestick_pattern,
+    match_structural_pattern,
+    score_structural_pattern,
+)
 from swingscan.engine.runner import ScanResult, run_symbol
+from swingscan.engine.sector_rotation import (
+    SectorRanking,
+    SymbolMomentum,
+    rank_sectors,
+    symbol_momentum,
+)
 from swingscan.errors import NotFoundError, ProviderUnavailableError
 from swingscan.indicators.bundle import IndicatorBundle
 from swingscan.providers.base import FetchRequest, ProviderError
@@ -22,6 +37,9 @@ from swingscan.scanners.registry import get_scanner
 from swingscan.ta.chart_patterns import ChartPattern, detect_chart_patterns, fit_recent_trendlines
 from swingscan.ta.harmonics import HarmonicPattern, detect_harmonics
 from swingscan.ta.trendlines import Trendline
+from swingscan.universe.symbols import UNIVERSE, UniverseSymbol
+
+_DEFAULT_SCAN_CONCURRENCY = 8
 
 
 @dataclass
@@ -163,6 +181,156 @@ class ScanService:
             support_trendline=support,
             chart_patterns=chart_patterns,
             harmonic_patterns=harmonic_patterns,
+        )
+
+    async def scan_pattern(
+        self,
+        pattern_id: str,
+        *,
+        provider_id: str | None = None,
+        timeframe: Timeframe = Timeframe.D1,
+        lookback: int = 300,
+        min_probability: int = 60,
+        limit: int = 25,
+        max_concurrency: int = _DEFAULT_SCAN_CONCURRENCY,
+    ) -> tuple[list[PatternMatch], dict[str, str]]:
+        """Sweep the curated universe for symbols currently matching ``pattern_id``.
+
+        Structural chart patterns are scored with a heuristic (see
+        :func:`swingscan.engine.pattern_scan.score_structural_pattern`);
+        candlestick patterns are scored by actually running their registered
+        scanner and reading back its rule-based composite score.
+        """
+        pattern_def = get_pattern(pattern_id)
+        if pattern_def is None:
+            raise NotFoundError(f"unknown pattern '{pattern_id}'")
+
+        pid = self._resolve_provider_id(provider_id)
+        semaphore = asyncio.Semaphore(max_concurrency)
+        errors: dict[str, str] = {}
+
+        async def scan_one(u: UniverseSymbol) -> PatternMatch | None:
+            async with semaphore:
+                try:
+                    frame = await self._fetch(u.symbol, pid, timeframe, lookback)
+                except (ProviderUnavailableError, NotFoundError) as exc:
+                    errors[u.symbol] = str(exc)
+                    return None
+                if len(frame) < 60:
+                    return None
+                ctx = ScanContext.build(u.symbol, frame, timeframe)
+
+                if pattern_def.kind == "candlestick":
+                    probability = match_candlestick_pattern(ctx, pattern_def)
+                    if probability is None:
+                        return None
+                    return PatternMatch(
+                        symbol=u.symbol,
+                        name=u.name,
+                        sector=u.sector,
+                        pattern_id=pattern_def.id,
+                        bias=pattern_def.bias,
+                        status="forming",
+                        probability=probability,
+                        last_price=round(ctx.last_close, 4),
+                        neckline=None,
+                        target=None,
+                        entry=None,
+                        stop=None,
+                        description=pattern_def.description,
+                        detected_at=ctx.last_ts.isoformat(),
+                    )
+
+                pattern = match_structural_pattern(ctx, pattern_def)
+                if pattern is None:
+                    return None
+                probability = score_structural_pattern(ctx, pattern)
+                return PatternMatch(
+                    symbol=u.symbol,
+                    name=u.name,
+                    sector=u.sector,
+                    pattern_id=pattern_def.id,
+                    bias=pattern.bias.value,
+                    status=pattern.status,
+                    probability=probability,
+                    last_price=round(ctx.last_close, 4),
+                    neckline=pattern.neckline,
+                    target=pattern.target,
+                    entry=round(ctx.last_close, 4),
+                    stop=pattern.neckline,
+                    description=pattern.description,
+                    detected_at=ctx.last_ts.isoformat(),
+                )
+
+        results = await asyncio.gather(*(scan_one(u) for u in UNIVERSE))
+        matches = [m for m in results if m is not None and m.probability >= min_probability]
+        matches.sort(key=lambda m: m.probability, reverse=True)
+        return matches[:limit], errors
+
+    async def sector_rotation(
+        self,
+        *,
+        provider_id: str | None = None,
+        timeframe: Timeframe = Timeframe.D1,
+        weeks: int = 2,
+        lookback: int = 90,
+        top_sectors: int = 5,
+        top_stocks_per_sector: int = 5,
+        max_concurrency: int = _DEFAULT_SCAN_CONCURRENCY,
+    ) -> tuple[list[SectorRanking], dict[str, str]]:
+        """Rank sectors (and their strongest stocks) by trailing momentum.
+
+        A proxy for "money is rotating in here and likely keeps rotating in
+        over the next 1-2 weeks" — see
+        :mod:`swingscan.engine.sector_rotation` for the exact heuristic.
+        """
+        pid = self._resolve_provider_id(provider_id)
+        trading_days = max(1, weeks * 5)
+        semaphore = asyncio.Semaphore(max_concurrency)
+        errors: dict[str, str] = {}
+
+        async def one(u: UniverseSymbol) -> SymbolMomentum | None:
+            async with semaphore:
+                try:
+                    frame = await self._fetch(u.symbol, pid, timeframe, lookback)
+                except (ProviderUnavailableError, NotFoundError) as exc:
+                    errors[u.symbol] = str(exc)
+                    return None
+                if len(frame) < trading_days + 5:
+                    return None
+                ctx = ScanContext.build(u.symbol, frame, timeframe)
+                return symbol_momentum(
+                    ctx, symbol=u.symbol, name=u.name, sector=u.sector, trading_days=trading_days
+                )
+
+        results = await asyncio.gather(*(one(u) for u in UNIVERSE))
+        momentums = [m for m in results if m is not None]
+        rankings = rank_sectors(
+            momentums, top_sectors=top_sectors, top_stocks_per_sector=top_stocks_per_sector
+        )
+        return rankings, errors
+
+    async def backtest_pattern(
+        self,
+        ticker: str,
+        pattern_id: str,
+        *,
+        provider_id: str | None = None,
+        timeframe: Timeframe = Timeframe.D1,
+        lookback: int = 800,
+        max_hold_bars: int = 20,
+        initial_equity: float = 1_000_000.0,
+        risk_per_trade_pct: float = 1.0,
+    ) -> PatternBacktestReport:
+        """Walk-forward backtest a structural chart pattern on one ticker."""
+        frame = await self._fetch(ticker, provider_id, timeframe, lookback)
+        return backtest_chart_pattern(
+            frame,
+            ticker,
+            pattern_id,
+            max_hold_bars=max_hold_bars,
+            initial_equity=initial_equity,
+            risk_per_trade_pct=risk_per_trade_pct,
         )
 
 

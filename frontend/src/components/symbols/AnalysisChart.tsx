@@ -29,14 +29,23 @@ function readThemeColors(): ThemeColors {
     return { border: "#e2e8f0", muted: "#64748b", bull: "#16a34a", bear: "#dc2626" };
   }
   const style = getComputedStyle(document.documentElement);
-  const rgb = (name: string) => `rgb(${style.getPropertyValue(name).trim().split(/\s+/).join(",")})`;
-  return { border: rgb("--border"), muted: rgb("--muted"), bull: rgb("--bull"), bear: rgb("--bear") };
+  const rgb = (name: string) =>
+    `rgb(${style.getPropertyValue(name).trim().split(/\s+/).join(",")})`;
+  return {
+    border: rgb("--border"),
+    muted: rgb("--muted"),
+    bull: rgb("--bull"),
+    bear: rgb("--bear"),
+  };
 }
 
-const EMA_COLORS: Record<string, string> = {
-  ema_20: "#f59e0b",
-  ema_50: "#3b82f6",
-  ema_200: "#a855f7",
+const EMA_COLORS: Record<number, string> = {
+  5: "#f97316",
+  9: "#eab308",
+  20: "#22c55e",
+  50: "#3b82f6",
+  100: "#8b5cf6",
+  200: "#ec4899",
 };
 
 const BIAS_COLOR: Record<string, string> = {
@@ -45,7 +54,15 @@ const BIAS_COLOR: Record<string, string> = {
   neutral: "#eab308",
 };
 
-export function AnalysisChart({ data }: { data: SymbolAnalysisResponse }) {
+const DEFAULT_MAS = [20, 50, 200];
+
+export function AnalysisChart({
+  data,
+  selectedMAs = DEFAULT_MAS,
+}: {
+  data: SymbolAnalysisResponse;
+  selectedMAs?: number[];
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,7 +71,10 @@ export function AnalysisChart({ data }: { data: SymbolAnalysisResponse }) {
 
     const colors = readThemeColors();
     const chart: IChartApi = createChart(container, {
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: colors.muted },
+      layout: {
+        background: { type: ColorType.Solid, color: "transparent" },
+        textColor: colors.muted,
+      },
       grid: { vertLines: { color: colors.border }, horzLines: { color: colors.border } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: colors.border },
@@ -79,13 +99,13 @@ export function AnalysisChart({ data }: { data: SymbolAnalysisResponse }) {
       })),
     );
 
-    for (const [key, color] of Object.entries(EMA_COLORS)) {
-      const values = data.overlays[key];
+    for (const period of selectedMAs) {
+      const values = data.overlays[`ema_${period}`];
       if (!values) continue;
       const line = chart.addLineSeries({
-        color,
+        color: EMA_COLORS[period] ?? colors.muted,
         lineWidth: 1,
-        title: key.toUpperCase().replace("_", " "),
+        title: `EMA ${period}`,
         priceLineVisible: false,
         lastValueVisible: false,
       });
@@ -158,7 +178,7 @@ export function AnalysisChart({ data }: { data: SymbolAnalysisResponse }) {
     return () => {
       chart.remove();
     };
-  }, [data]);
+  }, [data, selectedMAs]);
 
   return <div ref={containerRef} className="h-[520px] w-full" />;
 }

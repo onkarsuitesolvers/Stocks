@@ -219,6 +219,87 @@ export interface SymbolAnalysisResponse {
   harmonic_patterns: HarmonicPatternOut[];
 }
 
+export interface UniverseSymbolOut {
+  symbol: string;
+  name: string;
+  sector: string;
+}
+
+export interface PatternDef {
+  id: string;
+  label: string;
+  kind: "chart" | "candlestick";
+  bias: "bullish" | "bearish" | "neutral";
+  description: string;
+  backtestable: boolean;
+}
+
+export interface PatternMatch {
+  symbol: string;
+  name: string;
+  sector: string;
+  pattern_id: string;
+  bias: string;
+  status: string;
+  probability: number;
+  last_price: number;
+  neckline: number | null;
+  target: number | null;
+  entry: number | null;
+  stop: number | null;
+  description: string;
+  detected_at: string;
+}
+
+export interface PatternScanResponse {
+  pattern_id: string;
+  match_count: number;
+  matches: PatternMatch[];
+  errors: Record<string, string>;
+}
+
+export interface PatternTradeOut {
+  pattern_id: string;
+  bias: string;
+  entry_ts: string;
+  entry_price: number;
+  exit_ts: string;
+  exit_price: number;
+  shares: number;
+  r_realized: number;
+  pnl: number;
+  bars_held: number;
+  exit_reason: string;
+}
+
+export interface PatternBacktestResponse {
+  symbol: string;
+  pattern_id: string;
+  metrics: BacktestMetrics;
+  trades: PatternTradeOut[];
+  equity_curve: { ts: string; equity: number }[];
+}
+
+export interface SectorStockOut {
+  symbol: string;
+  name: string;
+  momentum_pct: number;
+  last_price: number;
+  score: number;
+}
+
+export interface SectorRankingOut {
+  sector: string;
+  avg_momentum_pct: number;
+  top_stocks: SectorStockOut[];
+}
+
+export interface SectorRotationResponse {
+  weeks: number;
+  rankings: SectorRankingOut[];
+  errors: Record<string, string>;
+}
+
 export const api = {
   version: () => request<VersionInfo>("/version"),
   meta: () => request<ApiMeta>("/api/v1/meta"),
@@ -238,13 +319,23 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
-  backtest: (body: { ticker: string; provider?: string; lookback?: number }) =>
+  backtest: (body: {
+    ticker: string;
+    provider?: string;
+    lookback?: number;
+    scanner_ids?: string[];
+  }) =>
     request<BacktestResponse>("/api/v1/backtests/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
-  analysis: (params: { ticker: string; provider?: string; timeframe?: string; lookback?: number }) => {
+  analysis: (params: {
+    ticker: string;
+    provider?: string;
+    timeframe?: string;
+    lookback?: number;
+  }) => {
     const query = new URLSearchParams();
     if (params.provider) query.set("provider", params.provider);
     query.set("timeframe", params.timeframe ?? "1d");
@@ -252,5 +343,40 @@ export const api = {
     return request<SymbolAnalysisResponse>(
       `/api/v1/symbols/${encodeURIComponent(params.ticker)}/analysis?${query.toString()}`,
     );
+  },
+  symbolsUniverse: (query: string, limit = 20) => {
+    const params = new URLSearchParams({ q: query, limit: String(limit) });
+    return request<UniverseSymbolOut[]>(`/api/v1/symbols/universe?${params.toString()}`);
+  },
+  patterns: () => request<PatternDef[]>("/api/v1/patterns"),
+  patternScan: (body: {
+    pattern_id: string;
+    provider?: string;
+    timeframe?: string;
+    lookback?: number;
+    min_probability?: number;
+    limit?: number;
+  }) =>
+    request<PatternScanResponse>("/api/v1/patterns/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  patternBacktest: (body: {
+    ticker: string;
+    pattern_id: string;
+    provider?: string;
+    lookback?: number;
+  }) =>
+    request<PatternBacktestResponse>("/api/v1/patterns/backtest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  sectorRotation: (params: { provider?: string; weeks?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.provider) query.set("provider", params.provider);
+    query.set("weeks", String(params.weeks ?? 2));
+    return request<SectorRotationResponse>(`/api/v1/sectors/rotation?${query.toString()}`);
   },
 };

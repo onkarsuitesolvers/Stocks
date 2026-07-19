@@ -7,12 +7,16 @@ function BiasBadge({ bias }: { bias: string }) {
       : bias === "bearish"
         ? "bg-bear/15 text-bear"
         : "bg-muted/15 text-muted";
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${cls}`}>{bias}</span>;
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${cls}`}>{bias}</span>
+  );
 }
 
 export function ChartPatternList({ patterns }: { patterns: ChartPatternOut[] }) {
   if (patterns.length === 0) {
-    return <p className="text-sm text-muted">No chart patterns detected on this timeframe right now.</p>;
+    return (
+      <p className="text-sm text-muted">No chart patterns detected on this timeframe right now.</p>
+    );
   }
   return (
     <ul className="space-y-3">

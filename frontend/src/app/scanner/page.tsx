@@ -1,148 +1,367 @@
 "use client";
 
-import { useState } from "react";
-import { api, type ScanResponse } from "@/lib/api";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { api, type PatternDef, type PatternMatch } from "@/lib/api";
 import { ScoreBadge } from "@/components/scanner/ScoreBadge";
+import { FavouriteStar } from "@/components/scanner/FavouriteStar";
+import { PatternBacktestPanel } from "@/components/scanner/PatternBacktestPanel";
+import { SectorRotationPanel } from "@/components/scanner/SectorRotationPanel";
+import { useFavourites } from "@/lib/useFavourites";
 
-type State =
+type ScanState =
   | { kind: "idle" }
   | { kind: "loading" }
-  | { kind: "done"; data: ScanResponse }
+  | { kind: "done"; matchCount: number; matches: PatternMatch[]; errorCount: number }
   | { kind: "error"; message: string };
 
-export default function ScannerPage() {
-  const [ticker, setTicker] = useState("RELIANCE");
-  const [lookback, setLookback] = useState(450);
-  const [mlRank, setMlRank] = useState(true);
-  const [mtf, setMtf] = useState(true);
-  const [state, setState] = useState<State>({ kind: "idle" });
+const BIAS_DOT: Record<string, string> = {
+  bullish: "bg-bull",
+  bearish: "bg-bear",
+  neutral: "bg-muted",
+};
 
-  async function runScan(e: React.FormEvent) {
-    e.preventDefault();
-    setState({ kind: "loading" });
+export default function ScannerPage() {
+  const [patterns, setPatterns] = useState<PatternDef[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [provider, setProvider] = useState<"yahoo" | "synthetic">("yahoo");
+  const [minProbability, setMinProbability] = useState(60);
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [scanState, setScanState] = useState<ScanState>({ kind: "idle" });
+  const { favourites, isFavourite, toggle } = useFavourites();
+
+  useEffect(() => {
+    api
+      .patterns()
+      .then(setPatterns)
+      .catch(() => setPatterns([]));
+  }, []);
+
+  const selected = useMemo(
+    () => patterns.find((p) => p.id === selectedId) ?? null,
+    [patterns, selectedId],
+  );
+  const chartPatterns = patterns.filter((p) => p.kind === "chart");
+  const candlePatterns = patterns.filter((p) => p.kind === "candlestick");
+
+  async function runScan(patternId: string, minProb = minProbability, prov = provider) {
+    setSelectedId(patternId);
+    setExpanded(null);
+    setScanState({ kind: "loading" });
     try {
-      const data = await api.scan({
-        ticker,
-        provider: "yahoo",
-        lookback,
-        ml_rank: mlRank,
-        multi_timeframe: mtf,
+      const data = await api.patternScan({
+        pattern_id: patternId,
+        provider: prov,
+        min_probability: minProb,
+        limit: 30,
       });
-      setState({ kind: "done", data });
+      setScanState({
+        kind: "done",
+        matchCount: data.match_count,
+        matches: data.matches,
+        errorCount: Object.keys(data.errors).length,
+      });
     } catch (err) {
-      setState({ kind: "error", message: err instanceof Error ? err.message : "Scan failed" });
+      setScanState({ kind: "error", message: err instanceof Error ? err.message : "Scan failed" });
     }
   }
+
+  const visibleMatches =
+    scanState.kind === "done"
+      ? favouritesOnly
+        ? scanState.matches.filter((m) => isFavourite(m.symbol, m.pattern_id))
+        : scanState.matches
+      : [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Scanner</h1>
         <p className="mt-1 text-sm text-muted">
-          Run the scanner engine on a symbol using live Yahoo Finance data — no API key required.
+          Pick a chart pattern to sweep the universe for stocks currently forming it with high
+          probability — favourite the ones you like, then backtest before you trade.
         </p>
       </div>
 
-      <form
-        onSubmit={runScan}
-        className="flex flex-wrap items-end gap-3 rounded-card border border-border bg-surface p-4"
-      >
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Ticker
-          <input
-            value={ticker}
-            onChange={(e) => setTicker(e.target.value.toUpperCase())}
-            className="w-40 rounded-md border border-border bg-bg px-3 py-1.5 text-sm text-fg outline-none focus:border-accent"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Lookback (bars)
-          <input
-            type="number"
-            min={60}
-            max={5000}
-            value={lookback}
-            onChange={(e) => setLookback(Number(e.target.value))}
-            className="w-32 rounded-md border border-border bg-bg px-3 py-1.5 text-sm text-fg outline-none focus:border-accent"
-          />
-        </label>
-        <label className="flex items-center gap-2 text-xs text-muted">
-          <input type="checkbox" checked={mlRank} onChange={(e) => setMlRank(e.target.checked)} />
-          ML rank
-        </label>
-        <label className="flex items-center gap-2 text-xs text-muted">
-          <input type="checkbox" checked={mtf} onChange={(e) => setMtf(e.target.checked)} />
-          Multi-timeframe
-        </label>
-        <button
-          type="submit"
-          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-        >
-          Run scan
-        </button>
-      </form>
+      <section className="space-y-3 rounded-card border border-border bg-surface p-4">
+        <div>
+          <p className="mb-2 text-xs uppercase tracking-wide text-muted">
+            Chart patterns (forming only)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {chartPatterns.map((p) => (
+              <PatternChip
+                key={p.id}
+                pattern={p}
+                active={p.id === selectedId}
+                onClick={() => runScan(p.id)}
+              />
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="mb-2 text-xs uppercase tracking-wide text-muted">Candlestick patterns</p>
+          <div className="flex flex-wrap gap-2">
+            {candlePatterns.map((p) => (
+              <PatternChip
+                key={p.id}
+                pattern={p}
+                active={p.id === selectedId}
+                onClick={() => runScan(p.id)}
+              />
+            ))}
+          </div>
+        </div>
 
-      {state.kind === "loading" && <p className="text-sm text-muted">Scanning…</p>}
-      {state.kind === "error" && (
-        <div className="rounded-card border border-bear/40 bg-bear/10 p-4 text-sm text-bear">
-          {state.message}
+        <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3 text-xs text-muted">
+          <label className="flex items-center gap-2">
+            Min probability
+            <input
+              type="range"
+              min={0}
+              max={95}
+              step={5}
+              value={minProbability}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setMinProbability(next);
+                if (selectedId) runScan(selectedId, next);
+              }}
+            />
+            <span className="font-mono text-fg">{minProbability}</span>
+          </label>
+          <label className="flex items-center gap-2">
+            Data
+            <select
+              value={provider}
+              onChange={(e) => {
+                const next = e.target.value as "yahoo" | "synthetic";
+                setProvider(next);
+                if (selectedId) runScan(selectedId, minProbability, next);
+              }}
+              className="rounded-md border border-border bg-bg px-2 py-1 text-sm text-fg outline-none focus:border-accent"
+            >
+              <option value="yahoo">Live (Yahoo)</option>
+              <option value="synthetic">Demo (offline)</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={favouritesOnly}
+              onChange={(e) => setFavouritesOnly(e.target.checked)}
+            />
+            Favourites only
+          </label>
+        </div>
+      </section>
+
+      {scanState.kind === "idle" && (
+        <div className="rounded-card border border-border bg-surface p-6 text-sm text-muted">
+          Click a pattern above to scan the universe for stocks matching it right now.
         </div>
       )}
-      {state.kind === "done" && <Results data={state.data} />}
+      {scanState.kind === "loading" && (
+        <p className="text-sm text-muted">Scanning the universe for {selected?.label}…</p>
+      )}
+      {scanState.kind === "error" && (
+        <div className="rounded-card border border-bear/40 bg-bear/10 p-4 text-sm text-bear">
+          {scanState.message}
+        </div>
+      )}
+      {scanState.kind === "done" && selected && (
+        <ResultsTable
+          pattern={selected}
+          matches={visibleMatches}
+          provider={provider}
+          expanded={expanded}
+          onExpand={setExpanded}
+          isFavourite={isFavourite}
+          onToggleFavourite={toggle}
+          errorCount={scanState.errorCount}
+        />
+      )}
+
+      {favourites.length > 0 && (
+        <section className="space-y-2 rounded-card border border-border bg-surface p-4">
+          <h2 className="text-sm font-semibold">Your favourites</h2>
+          <ul className="divide-y divide-border">
+            {favourites.map((f) => (
+              <li key={f.key} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <FavouriteStar
+                    active
+                    label={`Remove ${f.symbol} · ${f.pattern_label} from favourites`}
+                    onToggle={() => toggle(f.symbol, f.pattern_id, f.name, f.pattern_label)}
+                  />
+                  <Link
+                    href={`/symbols/${encodeURIComponent(f.symbol)}`}
+                    className="font-mono hover:text-accent"
+                  >
+                    {f.symbol}
+                  </Link>
+                  <span className="text-muted">{f.name}</span>
+                </div>
+                <span className="text-xs text-muted">{f.pattern_label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <SectorRotationPanel provider={provider} />
     </div>
   );
 }
 
-function Results({ data }: { data: ScanResponse }) {
-  if (data.signal_count === 0) {
+function PatternChip({
+  pattern,
+  active,
+  onClick,
+}: {
+  pattern: PatternDef;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={pattern.description}
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+        active
+          ? "border-accent bg-accent/15 text-accent"
+          : "border-border bg-bg text-fg hover:border-accent/50"
+      }`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${BIAS_DOT[pattern.bias] ?? "bg-muted"}`}
+        aria-hidden
+      />
+      {pattern.label}
+    </button>
+  );
+}
+
+function ResultsTable({
+  pattern,
+  matches,
+  provider,
+  expanded,
+  onExpand,
+  isFavourite,
+  onToggleFavourite,
+  errorCount,
+}: {
+  pattern: PatternDef;
+  matches: PatternMatch[];
+  provider: string;
+  expanded: string | null;
+  onExpand: (symbol: string | null) => void;
+  isFavourite: (symbol: string, patternId: string) => boolean;
+  onToggleFavourite: (
+    symbol: string,
+    patternId: string,
+    name: string,
+    patternLabel: string,
+  ) => void;
+  errorCount: number;
+}) {
+  if (matches.length === 0) {
     return (
       <div className="rounded-card border border-border bg-surface p-6 text-sm text-muted">
-        No signals for {data.symbol} on this bar. Scanners fire on precise last-bar conditions — try
-        a different ticker or lookback.
+        No high-probability {pattern.label} setups right now. Try lowering the min probability or
+        switching data source.
+        {errorCount > 0 && ` (${errorCount} symbols failed to fetch and were skipped.)`}
       </div>
     );
   }
+
   return (
     <div className="overflow-x-auto rounded-card border border-border">
       <table className="w-full text-sm">
         <thead className="bg-surface text-left text-xs uppercase text-muted">
           <tr>
-            <th className="px-3 py-2">Score</th>
-            <th className="px-3 py-2">Scanner</th>
+            <th className="px-3 py-2" />
+            <th className="px-3 py-2">Symbol</th>
+            <th className="px-3 py-2">Sector</th>
             <th className="px-3 py-2">Bias</th>
-            <th className="px-3 py-2">ML</th>
-            <th className="px-3 py-2 text-right">Entry</th>
-            <th className="px-3 py-2 text-right">Stop</th>
-            <th className="px-3 py-2 text-right">T1</th>
-            <th className="px-3 py-2 text-right">R:R</th>
-            <th className="px-3 py-2">Why</th>
+            <th className="px-3 py-2">Probability</th>
+            <th className="px-3 py-2 text-right">Last</th>
+            <th className="px-3 py-2 text-right">Neckline / Target</th>
+            <th className="px-3 py-2" />
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {data.signals.map((s, i) => {
-            const t1 = s.levels.targets[0];
-            return (
-              <tr key={`${s.scanner_id}-${i}`} className="hover:bg-surface/60">
+          {matches.map((m) => (
+            <Fragment key={m.symbol}>
+              <tr className="hover:bg-surface/60">
                 <td className="px-3 py-2">
-                  <ScoreBadge score={s.composite_score} />
+                  <FavouriteStar
+                    active={isFavourite(m.symbol, m.pattern_id)}
+                    label={`Favourite ${m.symbol} · ${pattern.label}`}
+                    onToggle={() =>
+                      onToggleFavourite(m.symbol, m.pattern_id, m.name, pattern.label)
+                    }
+                  />
                 </td>
-                <td className="px-3 py-2 font-mono text-xs">{s.scanner_id}</td>
                 <td className="px-3 py-2">
-                  <span className={s.bias === "long" ? "text-bull" : "text-bear"}>{s.bias}</span>
+                  <Link
+                    href={`/symbols/${encodeURIComponent(m.symbol)}`}
+                    className="font-mono font-medium hover:text-accent"
+                  >
+                    {m.symbol}
+                  </Link>
+                  <div className="text-xs text-muted">{m.name}</div>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-muted">
-                  {s.ml_confidence?.toFixed(2) ?? "—"}
+                <td className="px-3 py-2 text-xs text-muted">{m.sector}</td>
+                <td className="px-3 py-2">
+                  <span
+                    className={
+                      m.bias === "bearish"
+                        ? "text-bear"
+                        : m.bias === "bullish"
+                          ? "text-bull"
+                          : "text-muted"
+                    }
+                  >
+                    {m.bias}
+                  </span>
                 </td>
-                <td className="px-3 py-2 text-right font-mono">
-                  {s.levels.entry.price.toFixed(2)}
+                <td className="px-3 py-2">
+                  <ScoreBadge score={m.probability} />
                 </td>
-                <td className="px-3 py-2 text-right font-mono">{s.levels.stop.price.toFixed(2)}</td>
-                <td className="px-3 py-2 text-right font-mono">{t1 ? t1.price.toFixed(2) : "—"}</td>
-                <td className="px-3 py-2 text-right font-mono">{t1?.rr?.toFixed(1) ?? "—"}</td>
-                <td className="max-w-md px-3 py-2 text-xs text-muted">{s.narrative_short}</td>
+                <td className="px-3 py-2 text-right font-mono">{m.last_price.toFixed(2)}</td>
+                <td className="px-3 py-2 text-right font-mono text-xs">
+                  {m.neckline != null ? m.neckline.toFixed(2) : "—"}
+                  {m.target != null ? ` / ${m.target.toFixed(2)}` : ""}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  {pattern.backtestable && (
+                    <button
+                      type="button"
+                      onClick={() => onExpand(expanded === m.symbol ? null : m.symbol)}
+                      className="rounded-md border border-border px-2 py-1 text-xs text-fg hover:border-accent hover:text-accent"
+                    >
+                      {expanded === m.symbol ? "Hide backtest" : "Backtest"}
+                    </button>
+                  )}
+                </td>
               </tr>
-            );
-          })}
+              {expanded === m.symbol && pattern.backtestable && (
+                <tr>
+                  <td colSpan={8} className="bg-bg/50 p-0">
+                    <PatternBacktestPanel
+                      symbol={m.symbol}
+                      patternDef={pattern}
+                      provider={provider}
+                    />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
         </tbody>
       </table>
     </div>

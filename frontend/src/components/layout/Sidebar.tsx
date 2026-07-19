@@ -4,12 +4,7 @@ const NAV_ITEMS: { label: string; href: string }[] = [
   { label: "Dashboard", href: "/" },
   { label: "Scanner", href: "/scanner" },
   { label: "Symbols", href: "/symbols" },
-  { label: "Watchlist", href: "/watchlist" },
-  { label: "Portfolio", href: "/portfolio" },
   { label: "Backtests", href: "/backtests" },
-  { label: "Alerts", href: "/alerts" },
-  { label: "Journal", href: "/journal" },
-  { label: "Settings", href: "/settings" },
 ];
 
 export function Sidebar() {
