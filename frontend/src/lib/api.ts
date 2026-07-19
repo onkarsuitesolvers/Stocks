@@ -142,6 +142,83 @@ export interface BacktestResponse {
   equity_curve: { ts: string; equity: number }[];
 }
 
+export interface PointOut {
+  label: string;
+  ts: string;
+  index: number;
+  price: number;
+}
+
+export interface TrendlineOut {
+  kind: "support" | "resistance";
+  slope: number;
+  r_squared: number;
+  touches: number;
+  start: PointOut;
+  end: PointOut;
+}
+
+export interface HorizontalLevelOut {
+  kind: "support" | "resistance";
+  price: number;
+  touches: number;
+  strength: number;
+}
+
+export interface ChartPatternOut {
+  name: string;
+  bias: string;
+  status: string;
+  points: PointOut[];
+  neckline: number | null;
+  target: number | null;
+  description: string;
+}
+
+export interface HarmonicPatternOut {
+  name: string;
+  bias: string;
+  status: string;
+  points: PointOut[];
+  ratios: Record<string, number>;
+  prz_low: number;
+  prz_high: number;
+  description: string;
+}
+
+export interface TrendSummaryOut {
+  direction: "uptrend" | "downtrend" | "sideways";
+  ema20: number | null;
+  ema50: number | null;
+  ema200: number | null;
+  adx: number | null;
+  notes: string;
+}
+
+export interface Candle {
+  ts: string;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+export interface SymbolAnalysisResponse {
+  symbol: string;
+  timeframe: string;
+  provider: string;
+  as_of: string;
+  last_price: number;
+  candles: Candle[];
+  overlays: Record<string, (number | null)[]>;
+  trend: TrendSummaryOut;
+  trendlines: TrendlineOut[];
+  support_resistance: HorizontalLevelOut[];
+  chart_patterns: ChartPatternOut[];
+  harmonic_patterns: HarmonicPatternOut[];
+}
+
 export const api = {
   version: () => request<VersionInfo>("/version"),
   meta: () => request<ApiMeta>("/api/v1/meta"),
@@ -167,4 +244,13 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  analysis: (params: { ticker: string; provider?: string; timeframe?: string; lookback?: number }) => {
+    const query = new URLSearchParams();
+    if (params.provider) query.set("provider", params.provider);
+    query.set("timeframe", params.timeframe ?? "1d");
+    query.set("lookback", String(params.lookback ?? 300));
+    return request<SymbolAnalysisResponse>(
+      `/api/v1/symbols/${encodeURIComponent(params.ticker)}/analysis?${query.toString()}`,
+    );
+  },
 };

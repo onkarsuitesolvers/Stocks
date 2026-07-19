@@ -23,7 +23,7 @@ export default function ScannerPage() {
     try {
       const data = await api.scan({
         ticker,
-        provider: "synthetic",
+        provider: "yahoo",
         lookback,
         ml_rank: mlRank,
         multi_timeframe: mtf,
@@ -39,8 +39,7 @@ export default function ScannerPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Scanner</h1>
         <p className="mt-1 text-sm text-muted">
-          Run the scanner engine on a symbol. Uses the offline synthetic provider so it works
-          without market data credentials.
+          Run the scanner engine on a symbol using live Yahoo Finance data — no API key required.
         </p>
       </div>
 

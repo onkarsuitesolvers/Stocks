@@ -19,6 +19,9 @@ from swingscan.indicators.bundle import IndicatorBundle
 from swingscan.providers.base import FetchRequest, ProviderError
 from swingscan.providers.registry import get_provider, has_provider, list_providers
 from swingscan.scanners.registry import get_scanner
+from swingscan.ta.chart_patterns import ChartPattern, detect_chart_patterns, fit_recent_trendlines
+from swingscan.ta.harmonics import HarmonicPattern, detect_harmonics
+from swingscan.ta.trendlines import Trendline
 
 
 @dataclass
@@ -28,10 +31,22 @@ class ChartData:
     context: ScanContext
 
 
+@dataclass
+class AnalysisData:
+    frame: OHLCVFrame
+    bundle: IndicatorBundle
+    context: ScanContext
+    provider_id: str
+    resistance_trendline: Trendline | None
+    support_trendline: Trendline | None
+    chart_patterns: list[ChartPattern]
+    harmonic_patterns: list[HarmonicPattern]
+
+
 class ScanService:
     """Coordinates provider fetch and engine execution."""
 
-    def __init__(self, default_provider: str = "synthetic") -> None:
+    def __init__(self, default_provider: str = "yahoo") -> None:
         self._default_provider = default_provider
 
     def _resolve_provider_id(self, provider_id: str | None) -> str:
@@ -114,5 +129,41 @@ class ScanService:
         ctx = ScanContext.build(ticker, frame, timeframe)
         return ChartData(frame=frame, bundle=ctx.bundle, context=ctx)
 
+    async def get_analysis(
+        self,
+        ticker: str,
+        *,
+        provider_id: str | None = None,
+        timeframe: Timeframe = Timeframe.D1,
+        lookback: int = 300,
+    ) -> AnalysisData:
+        """Fetch a ticker and run trend, trendline, S/R, and pattern detection.
 
-__all__ = ["ChartData", "ScanService"]
+        Powers the symbol-analysis view: trendlines + horizontal levels come
+        from the shared ``ScanContext`` structural analysis; chart patterns and
+        harmonic patterns are detected from the same zigzag pivot sequence.
+        """
+        pid = self._resolve_provider_id(provider_id)
+        frame = await self._fetch(ticker, pid, timeframe, lookback)
+        ctx = ScanContext.build(ticker, frame, timeframe)
+
+        tolerance = max(ctx.last_atr * 0.5, ctx.last_close * 0.002)
+        resistance, support = fit_recent_trendlines(ctx.pivots, tolerance=tolerance)
+        chart_patterns = detect_chart_patterns(
+            frame, ctx.pivots, tolerance=tolerance, avg_price=ctx.last_close
+        )
+        harmonic_patterns = detect_harmonics(ctx.pivots)
+
+        return AnalysisData(
+            frame=frame,
+            bundle=ctx.bundle,
+            context=ctx,
+            provider_id=pid,
+            resistance_trendline=resistance,
+            support_trendline=support,
+            chart_patterns=chart_patterns,
+            harmonic_patterns=harmonic_patterns,
+        )
+
+
+__all__ = ["AnalysisData", "ChartData", "ScanService"]
