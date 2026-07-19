@@ -42,6 +42,12 @@ _RANGE_FOR_LOOKBACK = [
     (2600, "10y"),
 ]
 
+# Bare tickers (no exchange suffix) are ambiguous on Yahoo — "RELIANCE" 404s
+# where "RELIANCE.NS" resolves. This platform defaults to the Indian exchanges
+# (see ScanSettings.exchanges), so unsuffixed symbols are tried against NSE
+# then BSE before giving up.
+_INDIA_SUFFIXES = (".NS", ".BO")
+
 
 class YahooProvider(OHLCVProvider):
     """Fetch OHLCV from Yahoo Finance's public chart endpoint."""
@@ -72,21 +78,38 @@ class YahooProvider(OHLCVProvider):
             "range": self._range_for(request.lookback),
             "includeAdjustedClose": "true",
         }
-        url = _CHART_URL.format(symbol=request.ticker)
 
-        try:
-            data = await self._get_json(url, params)
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 429:
-                raise ProviderRateLimited("yahoo rate limited") from exc
-            raise ProviderUnavailable(f"yahoo http {exc.response.status_code}") from exc
-        except httpx.HTTPError as exc:
-            raise ProviderUnavailable(f"yahoo network error: {exc}") from exc
+        candidates = self._candidate_symbols(request.ticker)
+        for symbol in candidates:
+            url = _CHART_URL.format(symbol=symbol)
+            try:
+                data = await self._get_json(url, params)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 429:
+                    raise ProviderRateLimited("yahoo rate limited") from exc
+                if exc.response.status_code == 404 and symbol != candidates[-1]:
+                    continue
+                if exc.response.status_code == 404:
+                    tried = ", ".join(candidates)
+                    raise ProviderUnavailable(
+                        f"yahoo has no symbol for '{request.ticker}' (tried {tried})"
+                    ) from exc
+                raise ProviderUnavailable(f"yahoo http {exc.response.status_code}") from exc
+            except httpx.HTTPError as exc:
+                raise ProviderUnavailable(f"yahoo network error: {exc}") from exc
 
-        frame = _parse_chart(data)
-        if request.lookback:
-            frame = frame.tail(request.lookback)
-        return frame
+            frame = _parse_chart(data)
+            if request.lookback:
+                frame = frame.tail(request.lookback)
+            return frame
+
+        raise ProviderUnavailable(f"yahoo has no symbol for '{request.ticker}'")
+
+    def _candidate_symbols(self, ticker: str) -> list[str]:
+        """Symbols to try in order, e.g. RELIANCE -> RELIANCE, RELIANCE.NS, RELIANCE.BO."""
+        if "." in ticker or "^" in ticker or "=" in ticker:
+            return [ticker]
+        return [ticker, *(f"{ticker}{suffix}" for suffix in _INDIA_SUFFIXES)]
 
     async def _get_json(self, url: str, params: dict[str, str]) -> dict[str, Any]:
         headers = {"User-Agent": "Mozilla/5.0 (compatible; SwingScan/0.1)"}
