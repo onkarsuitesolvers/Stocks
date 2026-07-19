@@ -16,6 +16,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "lightweight-charts": "4.2.3",
     "next": "15.5.20",
     "react": "19.0.0",
     "react-dom": "19.0.0"
