@@ -237,6 +237,21 @@ def _detect_triangle_or_wedge(
     r_end_price = round(resistance.value_at(resistance.last_index), 4)
     s_start_price = round(support.value_at(support.first_index), 4)
     s_end_price = round(support.value_at(support.last_index), 4)
+
+    # Directional patterns have a clear breakout trigger: bullish setups break
+    # above the resistance line, bearish setups break below the support line.
+    # The measured-move target projects the pattern's widest gap from the
+    # breakout point. Symmetrical triangles have no directional bias, so the
+    # trigger side is ambiguous — leave neckline/target unset for those.
+    neckline: float | None = None
+    target: float | None = None
+    if bias is PatternBias.BULLISH:
+        neckline = round(r_end_price, 4)
+        target = round(neckline + width_start, 4)
+    elif bias is PatternBias.BEARISH:
+        neckline = round(s_end_price, 4)
+        target = round(neckline - width_start, 4)
+
     return ChartPattern(
         name=name,
         bias=bias,
@@ -247,8 +262,8 @@ def _detect_triangle_or_wedge(
             PatternPoint("support_start", support.first_index, s_start_price),
             PatternPoint("support_end", support.last_index, s_end_price),
         ),
-        neckline=None,
-        target=None,
+        neckline=neckline,
+        target=target,
         description=description,
     )
 

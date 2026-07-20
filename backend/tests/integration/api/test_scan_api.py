@@ -98,10 +98,28 @@ async def test_symbol_analysis(client: AsyncClient) -> None:
     for pattern in body["chart_patterns"]:
         assert pattern["bias"] in {"bullish", "bearish", "neutral"}
         assert pattern["points"]
+        # Only forming/possible patterns are surfaced — completed ones are history.
+        assert pattern["status"] == "forming"
     for pattern in body["harmonic_patterns"]:
         assert pattern["bias"] in {"bullish", "bearish"}
-        assert pattern["status"] in {"completed", "forming"}
+        assert pattern["status"] == "forming"
         assert pattern["prz_low"] <= pattern["prz_high"]
+    # All EMA periods the platform tracks are exposed as overlays, not just 20/50/200.
+    for period in (5, 9, 20, 50, 100, 200):
+        assert f"ema_{period}" in body["overlays"]
+
+
+async def test_symbols_universe_search(client: AsyncClient) -> None:
+    resp = await client.get("/api/v1/symbols/universe", params={"q": "bank"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) > 0
+    for entry in body:
+        assert "bank" in entry["symbol"].lower() or "bank" in entry["name"].lower()
+
+    resp_all = await client.get("/api/v1/symbols/universe")
+    assert resp_all.status_code == 200
+    assert len(resp_all.json()) > 0
 
 
 def test_scan_service_default_provider_is_live_yahoo() -> None:

@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, type SymbolAnalysisResponse } from "@/lib/api";
 import { AnalysisChart } from "@/components/symbols/AnalysisChart";
+import { MovingAverageControls } from "@/components/symbols/MovingAverageControls";
 import { ChartPatternList, HarmonicPatternList } from "@/components/symbols/PatternPanel";
+import { SymbolCombobox } from "@/components/symbols/SymbolCombobox";
 
 type State =
   | { kind: "loading" }
@@ -22,6 +24,7 @@ export default function SymbolAnalysisPage() {
   const router = useRouter();
   const ticker = decodeURIComponent(params.ticker).toUpperCase();
   const [timeframe, setTimeframe] = useState("1d");
+  const [selectedMAs, setSelectedMAs] = useState<number[]>([20, 50, 200]);
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
@@ -34,7 +37,10 @@ export default function SymbolAnalysisPage() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setState({ kind: "error", message: err instanceof Error ? err.message : "Failed to load analysis" });
+          setState({
+            kind: "error",
+            message: err instanceof Error ? err.message : "Failed to load analysis",
+          });
         }
       });
     return () => {
@@ -48,24 +54,15 @@ export default function SymbolAnalysisPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{ticker}</h1>
           <p className="mt-1 text-sm text-muted">
-            Live technical analysis — trend, trendlines, support/resistance, chart & harmonic patterns.
+            Live technical analysis — trend, trendlines, support/resistance, chart & harmonic
+            patterns.
           </p>
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const next = new FormData(e.currentTarget).get("ticker");
-            if (typeof next === "string" && next.trim()) {
-              router.push(`/symbols/${encodeURIComponent(next.trim().toUpperCase())}`);
-            }
-          }}
-          className="flex items-center gap-2"
-        >
-          <input
-            name="ticker"
-            defaultValue={ticker}
-            key={ticker}
-            className="w-40 rounded-md border border-border bg-bg px-3 py-1.5 text-sm text-fg outline-none focus:border-accent"
+        <div className="flex items-center gap-2">
+          <SymbolCombobox
+            className="w-64"
+            placeholder="Switch stock…"
+            onSelect={(item) => router.push(`/symbols/${encodeURIComponent(item.symbol)}`)}
           />
           <select
             value={timeframe}
@@ -76,13 +73,7 @@ export default function SymbolAnalysisPage() {
             <option value="1w">Weekly</option>
             <option value="1M">Monthly</option>
           </select>
-          <button
-            type="submit"
-            className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
-          >
-            Go
-          </button>
-        </form>
+        </div>
       </div>
 
       {state.kind === "loading" && <p className="text-sm text-muted">Loading live data…</p>}
@@ -91,12 +82,22 @@ export default function SymbolAnalysisPage() {
           {state.message}. Yahoo tickers on NSE/BSE need the exchange suffix, e.g. RELIANCE.NS.
         </div>
       )}
-      {state.kind === "done" && <Analysis data={state.data} />}
+      {state.kind === "done" && (
+        <Analysis data={state.data} selectedMAs={selectedMAs} onMAsChange={setSelectedMAs} />
+      )}
     </div>
   );
 }
 
-function Analysis({ data }: { data: SymbolAnalysisResponse }) {
+function Analysis({
+  data,
+  selectedMAs,
+  onMAsChange,
+}: {
+  data: SymbolAnalysisResponse;
+  selectedMAs: number[];
+  onMAsChange: (next: number[]) => void;
+}) {
   const trendCls =
     data.trend.direction === "uptrend"
       ? "text-bull"
@@ -108,7 +109,9 @@ function Analysis({ data }: { data: SymbolAnalysisResponse }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-4 rounded-card border border-border bg-surface p-4 text-sm">
         <span className="font-mono text-lg">{data.last_price.toFixed(2)}</span>
-        <span className={`font-medium ${trendCls}`}>{TREND_LABEL[data.trend.direction] ?? data.trend.direction}</span>
+        <span className={`font-medium ${trendCls}`}>
+          {TREND_LABEL[data.trend.direction] ?? data.trend.direction}
+        </span>
         <span className="text-muted">{data.trend.notes}</span>
         <span className="ml-auto text-xs text-muted">
           Live · {data.provider} · as of {new Date(data.as_of).toLocaleString()}
@@ -116,22 +119,31 @@ function Analysis({ data }: { data: SymbolAnalysisResponse }) {
       </div>
 
       <div className="rounded-card border border-border bg-surface p-2">
-        <AnalysisChart data={data} />
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2">
+          <MovingAverageControls selected={selectedMAs} onChange={onMAsChange} />
+        </div>
+        <AnalysisChart data={data} selectedMAs={selectedMAs} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Chart patterns</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+            Chart patterns <span className="normal-case text-muted">(forming only)</span>
+          </h2>
           <ChartPatternList patterns={data.chart_patterns} />
         </section>
         <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Harmonic patterns</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+            Harmonic patterns <span className="normal-case text-muted">(forming only)</span>
+          </h2>
           <HarmonicPatternList patterns={data.harmonic_patterns} />
         </section>
       </div>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Support / resistance</h2>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+          Support / resistance
+        </h2>
         <div className="overflow-x-auto rounded-card border border-border">
           <table className="w-full text-sm">
             <thead className="bg-bg text-left text-xs uppercase text-muted">
@@ -145,7 +157,9 @@ function Analysis({ data }: { data: SymbolAnalysisResponse }) {
             <tbody className="divide-y divide-border">
               {data.support_resistance.map((lvl, i) => (
                 <tr key={i}>
-                  <td className={`px-3 py-2 capitalize ${lvl.kind === "resistance" ? "text-bear" : "text-bull"}`}>
+                  <td
+                    className={`px-3 py-2 capitalize ${lvl.kind === "resistance" ? "text-bear" : "text-bull"}`}
+                  >
                     {lvl.kind}
                   </td>
                   <td className="px-3 py-2 text-right font-mono">{lvl.price.toFixed(2)}</td>

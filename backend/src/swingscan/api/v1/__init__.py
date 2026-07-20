@@ -1,22 +1,18 @@
-"""Version 1 of the public API.
-
-Phase 0 wires up the router and a ``/meta`` endpoint that reports which resource
-groups are planned. Subsequent phases attach the real routers (symbols, scan,
-dashboard, watchlists, portfolios, alerts, backtests, ml, notes, journal,
-admin) under this same prefix.
-"""
+"""Version 1 of the public API — symbols, scan, patterns, sectors, backtests."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from swingscan.api.v1.routes import backtest, scan, symbols
+from swingscan.api.v1.routes import backtest, patterns, scan, sectors, symbols
 
 router = APIRouter()
 router.include_router(scan.router)
 router.include_router(symbols.router)
 router.include_router(backtest.router)
+router.include_router(patterns.router)
+router.include_router(sectors.router)
 
 
 class MetaResponse(BaseModel):
@@ -24,23 +20,8 @@ class MetaResponse(BaseModel):
     resource_groups: list[str]
 
 
-# The resource groups defined in docs/03-api-design.md. They are advertised now
-# so clients (and our own type generation) can see the planned surface; the
-# concrete routers land in their respective phases.
-_RESOURCE_GROUPS = [
-    "auth",
-    "symbols",
-    "scan",
-    "dashboard",
-    "watchlists",
-    "portfolios",
-    "alerts",
-    "backtests",
-    "ml",
-    "notes",
-    "journal",
-    "admin",
-]
+# The resource groups actually implemented under this router.
+_RESOURCE_GROUPS = ["symbols", "scan", "patterns", "sectors", "backtests"]
 
 
 @router.get("/meta", response_model=MetaResponse, tags=["meta"], summary="API surface metadata")

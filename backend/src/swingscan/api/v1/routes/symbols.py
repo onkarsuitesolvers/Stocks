@@ -6,6 +6,7 @@ from typing import Annotated
 
 import pandas as pd
 from fastapi import APIRouter, Query
+from pydantic import BaseModel
 
 from swingscan.api.v1.schemas.analysis import (
     ChartPatternOut,
@@ -17,15 +18,37 @@ from swingscan.api.v1.schemas.analysis import (
     TrendSummaryOut,
 )
 from swingscan.api.v1.schemas.scan import ChartResponse
-from swingscan.constants import Timeframe
+from swingscan.constants import EMA_PERIODS, Timeframe
 from swingscan.domain.ohlcv import OHLCVFrame
 from swingscan.errors import ValidationFailedError
 from swingscan.services import AnalysisData, ChartData, ScanService
 from swingscan.ta.chart_patterns import ChartPattern
-from swingscan.ta.harmonics import HarmonicPattern
+from swingscan.ta.harmonics import HarmonicPattern, HarmonicStatus
 from swingscan.ta.trendlines import Trendline
+from swingscan.universe.symbols import search_universe
 
 router = APIRouter(prefix="/symbols", tags=["symbols"])
+
+
+class UniverseSymbolOut(BaseModel):
+    symbol: str
+    name: str
+    sector: str
+
+
+@router.get(
+    "/universe",
+    response_model=list[UniverseSymbolOut],
+    summary="Search the curated symbol universe (for stock-picker dropdowns)",
+)
+async def universe(
+    query: Annotated[str, Query(alias="q")] = "",
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[UniverseSymbolOut]:
+    return [
+        UniverseSymbolOut(symbol=u.symbol, name=u.name, sector=u.sector)
+        for u in search_universe(query, limit)
+    ]
 
 
 def _parse_timeframe(value: str) -> Timeframe:
@@ -64,7 +87,7 @@ def _build_chart_response(ticker: str, tf: Timeframe, chart: ChartData) -> Chart
     ]
 
     overlays: dict[str, list[float | None]] = {
-        f"ema_{p}": _series_to_list(bundle.ema[p]) for p in (20, 50, 200) if p in bundle.ema
+        f"ema_{p}": _series_to_list(bundle.ema[p]) for p in EMA_PERIODS if p in bundle.ema
     }
     overlays["bb_upper"] = _series_to_list(bundle.bollinger.upper)
     overlays["bb_middle"] = _series_to_list(bundle.bollinger.middle)
@@ -202,7 +225,7 @@ def _build_analysis_response(
     ]
 
     overlays: dict[str, list[float | None]] = {
-        f"ema_{p}": _series_to_list(bundle.ema[p]) for p in (20, 50, 200) if p in bundle.ema
+        f"ema_{p}": _series_to_list(bundle.ema[p]) for p in EMA_PERIODS if p in bundle.ema
     }
     overlays["bb_upper"] = _series_to_list(bundle.bollinger.upper)
     overlays["bb_lower"] = _series_to_list(bundle.bollinger.lower)
@@ -235,8 +258,16 @@ def _build_analysis_response(
         trend=_trend_summary(data),
         trendlines=trendlines,
         support_resistance=support_resistance,
-        chart_patterns=[_chart_pattern_out(frame, p) for p in data.chart_patterns],
-        harmonic_patterns=[_harmonic_pattern_out(frame, p) for p in data.harmonic_patterns],
+        # Only forming/possible patterns are shown — a completed pattern is
+        # history, not something still tradeable on the chart today.
+        chart_patterns=[
+            _chart_pattern_out(frame, p) for p in data.chart_patterns if p.status == "forming"
+        ],
+        harmonic_patterns=[
+            _harmonic_pattern_out(frame, p)
+            for p in data.harmonic_patterns
+            if p.status is HarmonicStatus.FORMING
+        ],
     )
 
 
