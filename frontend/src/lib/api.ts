@@ -300,6 +300,30 @@ export interface SectorRotationResponse {
   errors: Record<string, string>;
 }
 
+export interface EMATrendMatch {
+  symbol: string;
+  name: string;
+  sector: string;
+  ema_period: number;
+  candle_pattern: string;
+  probability: number;
+  last_price: number;
+  ema_value: number;
+  distance_pct: number;
+  entry: number;
+  stop: number;
+  target: number;
+  description: string;
+  detected_at: string;
+}
+
+export interface EMATrendScanResponse {
+  ema_period: number;
+  match_count: number;
+  matches: EMATrendMatch[];
+  errors: Record<string, string>;
+}
+
 export const api = {
   version: () => request<VersionInfo>("/version"),
   meta: () => request<ApiMeta>("/api/v1/meta"),
@@ -379,4 +403,17 @@ export const api = {
     query.set("weeks", String(params.weeks ?? 2));
     return request<SectorRotationResponse>(`/api/v1/sectors/rotation?${query.toString()}`);
   },
+  emaTrendScan: (body: {
+    ema_period?: number;
+    provider?: string;
+    timeframe?: string;
+    lookback?: number;
+    min_probability?: number;
+    limit?: number;
+  }) =>
+    request<EMATrendScanResponse>("/api/v1/screeners/ema-trend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
 };
