@@ -15,6 +15,7 @@ from swingscan.backtest.pattern_backtest import PatternBacktestReport, backtest_
 from swingscan.constants import Timeframe
 from swingscan.domain.ohlcv import OHLCVFrame
 from swingscan.engine.context import ScanContext
+from swingscan.engine.ema_trend import EMATrendMatch, detect_ema_retest
 from swingscan.engine.pattern_catalog import get_pattern
 from swingscan.engine.pattern_scan import (
     PatternMatch,
@@ -259,6 +260,66 @@ class ScanService:
                     entry=round(ctx.last_close, 4),
                     stop=pattern.neckline,
                     description=pattern.description,
+                    detected_at=ctx.last_ts.isoformat(),
+                )
+
+        results = await asyncio.gather(*(scan_one(u) for u in UNIVERSE))
+        matches = [m for m in results if m is not None and m.probability >= min_probability]
+        matches.sort(key=lambda m: m.probability, reverse=True)
+        return matches[:limit], errors
+
+    async def scan_ema_trend(
+        self,
+        *,
+        ema_period: int = 21,
+        provider_id: str | None = None,
+        timeframe: Timeframe = Timeframe.D1,
+        lookback: int = 300,
+        min_probability: int = 50,
+        limit: int = 30,
+        max_concurrency: int = _DEFAULT_SCAN_CONCURRENCY,
+    ) -> tuple[list[EMATrendMatch], dict[str, str]]:
+        """Sweep the curated universe for uptrend pullbacks to ``ema_period``.
+
+        Matches are stocks trading in an established uptrend against the
+        given EMA that have just retested it (touched or approached the
+        average) and printed a bullish reversal candle there — see
+        :func:`swingscan.engine.ema_trend.detect_ema_retest` for the rules.
+        """
+        pid = self._resolve_provider_id(provider_id)
+        semaphore = asyncio.Semaphore(max_concurrency)
+        errors: dict[str, str] = {}
+
+        async def scan_one(u: UniverseSymbol) -> EMATrendMatch | None:
+            async with semaphore:
+                try:
+                    frame = await self._fetch(u.symbol, pid, timeframe, lookback)
+                except (ProviderUnavailableError, NotFoundError) as exc:
+                    errors[u.symbol] = str(exc)
+                    return None
+                if len(frame) < ema_period + 30:
+                    return None
+                ctx = ScanContext.build(u.symbol, frame, timeframe)
+                setup = detect_ema_retest(ctx, ema_period)
+                if setup is None:
+                    return None
+                return EMATrendMatch(
+                    symbol=u.symbol,
+                    name=u.name,
+                    sector=u.sector,
+                    ema_period=setup.ema_period,
+                    candle_pattern=setup.candle_pattern,
+                    probability=setup.probability,
+                    last_price=setup.last_price,
+                    ema_value=setup.ema_value,
+                    distance_pct=setup.distance_pct,
+                    entry=setup.entry,
+                    stop=setup.stop,
+                    target=setup.target,
+                    description=(
+                        f"Uptrend pulling back to the {ema_period} EMA with a "
+                        f"{setup.candle_pattern.replace('_', ' ')}"
+                    ),
                     detected_at=ctx.last_ts.isoformat(),
                 )
 

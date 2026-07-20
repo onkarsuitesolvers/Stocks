@@ -3,6 +3,7 @@ import Link from "next/link";
 const NAV_ITEMS: { label: string; href: string }[] = [
   { label: "Dashboard", href: "/" },
   { label: "Scanner", href: "/scanner" },
+  { label: "EMA Trend", href: "/ema-trend" },
   { label: "Symbols", href: "/symbols" },
   { label: "Backtests", href: "/backtests" },
 ];
